@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Planner Anual Pro</title>
+    <style>
+        :root {
+            --primary: #6c5ce7;
+            --bg: #f8f9fa;
+            --ig: #e1306c;
+            --tk: #000000;
+            --yt: #ff0000;
+            --tw: #1da1f2;
+        }
+
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; padding: 20px; }
+        .container { max-width: 1400px; margin: 0 auto; }
+
+        .header-panel {
+            background: white; padding: 20px; border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+            display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+            margin-bottom: 30px; position: sticky; top: 10px; z-index: 100;
+        }
+
+        input, select, button { padding: 12px; border: 1px solid #e0e0e0; border-radius: 8px; font-size: 14px; }
+        input[type="text"] { flex: 1; min-width: 200px; }
+        .btn-add { background: var(--primary); color: white; border: none; cursor: pointer; font-weight: bold; padding: 12px 25px; }
+        .btn-clear { background: #ff7675; color: white; border: none; cursor: pointer; }
+
+        .year-view {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px;
+        }
+
+        .month-box {
+            background: white; border-radius: 15px; padding: 15px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+        }
+
+        .month-name {
+            text-align: center; color: var(--primary); font-weight: 800;
+            margin-bottom: 15px; text-transform: uppercase; letter-spacing: 1px;
+        }
+
+        .days-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+        .day-label { font-size: 11px; text-align: center; font-weight: bold; color: #b0b0b0; padding-bottom: 5px; }
+
+        .day-slot {
+            min-height: 80px; border: 1px solid #f0f0f0; background: #fafafa;
+            border-radius: 6px; display: flex; flex-direction: column;
+            transition: 0.2s; overflow: hidden;
+        }
+        
+        .day-num { 
+            font-size: 11px; padding: 4px; color: #888; font-weight: 600; 
+        }
+
+        .posts-area {
+            flex-grow: 1; padding: 2px; display: flex; flex-direction: column; gap: 2px;
+        }
+
+        .post-tag {
+            font-size: 10px; padding: 4px; border-radius: 4px;
+            color: white; cursor: pointer; font-weight: 500;
+            line-height: 1.2; word-break: break-word;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        .tag-instagram { background: var(--ig); }
+        .tag-tiktok { background: var(--tk); border: 1px solid #25f4ee; }
+        .tag-youtube { background: var(--yt); }
+        .tag-twitter { background: var(--tw); }
+        
+        .completed { text-decoration: line-through; opacity: 0.5; filter: grayscale(1); }
+
+        .empty { background: transparent; border: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header-panel">
+        <input type="text" id="inIdea" placeholder="Escribe tu idea (ej: Tutorial de cocina)">
+        <input type="date" id="inFecha">
+        <select id="inPlat">
+            <option value="Instagram">Instagram</option>
+            <option value="TikTok">TikTok</option>
+            <option value="YouTube">YouTube</option>
+            <option value="Twitter">Twitter</option>
+        </select>
+        <button class="btn-add" onclick="agendar()">Agendar Publicación</button>
+        <button class="btn-clear" onclick="limpiar()">Limpiar Año</button>
+    </div>
+
+    <div class="year-view" id="mainYear"></div>
+</div>
+
+<script>
+    const AÑO_ACTUAL = 2026;
+    let baseDatos = JSON.parse(localStorage.getItem('datosAgenda')) || [];
+
+    const meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+    const diasTitulos = ["L", "M", "M", "J", "V", "S", "D"];
+
+    function crearCalendario() {
+        const grid = document.getElementById('mainYear');
+        grid.innerHTML = "";
+
+        for (let m = 0; m < 12; m++) {
+            const box = document.createElement('div');
+            box.className = 'month-box';
+            
+            let html = `<div class="month-name">${meses[m]}</div><div class="days-grid">`;
+            diasTitulos.forEach(d => html += `<div class="day-label">${d}</div>`);
+
+            const inicioMes = new Date(AÑO_ACTUAL, m, 1).getDay();
+            const diasMes = new Date(AÑO_ACTUAL, m + 1, 0).getDate();
+            const vacios = (inicioMes === 0) ? 6 : inicioMes - 1;
+
+            for (let i = 0; i < vacios; i++) html += `<div class="empty"></div>`;
+
+            for (let d = 1; d <= diasMes; d++) {
+                const idFecha = `${AÑO_ACTUAL}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                html += `
+                    <div class="day-slot">
+                        <span class="day-num">${d}</span>
+                        <div class="posts-area" id="area-${idFecha}"></div>
+                    </div>
+                `;
+            }
+            html += `</div>`;
+            box.innerHTML = html;
+            grid.appendChild(box);
+        }
+        dibujarPosts();
+    }
+
+    function agendar() {
+        const idea = document.getElementById('inIdea').value;
+        const fecha = document.getElementById('inFecha').value;
+        const plat = document.getElementById('inPlat').value;
+
+        if (!idea || !fecha) return alert("Completa los datos");
+
+        baseDatos.push({ id: Date.now(), idea, fecha, plat, listo: false });
+        localStorage.setItem('datosAgenda', JSON.stringify(baseDatos));
+        document.getElementById('inIdea').value = "";
+        dibujarPosts();
+    }
+
+    function dibujarPosts() {
+        document.querySelectorAll('.posts-area').forEach(a => a.innerHTML = "");
+
+        baseDatos.forEach(p => {
+            const celda = document.getElementById(`area-${p.fecha}`);
+            if (celda) {
+                const tag = document.createElement('div');
+                tag.className = `post-tag tag-${p.plat.toLowerCase()} ${p.listo ? 'completed' : ''}`;
+                tag.innerHTML = `• ${p.idea}`;
+                tag.onclick = () => {
+                    p.listo = !p.listo;
+                    localStorage.setItem('datosAgenda', JSON.stringify(baseDatos));
+                    dibujarPosts();
+                };
+                celda.appendChild(tag);
+            }
+        });
+    }
+
+    function limpiar() {
+        if(confirm("¿Borrar todo?")) {
+            baseDatos = [];
+            localStorage.clear();
+            dibujarPosts();
+        }
+    }
+
+    crearCalendario();
+</script>
+
+</body>
+</html>
